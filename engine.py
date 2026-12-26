@@ -92,7 +92,13 @@ class TransformMediator(Mediator):
         self.label = label
 
     def mediate(self, ctx: MessageContext) -> bool:
-        ctx.payload = self.transformer(ctx.payload)
+        try:
+            ctx.payload = self.transformer(ctx.payload)
+        except ValueError as exc:
+            ctx.status_code = 400
+            ctx.fault = str(exc)
+            ctx.add_trace(f"Mediator:Transform({self.label}) rejected")
+            return False
         ctx.add_trace(f"Mediator:Transform({self.label})")
         return True
 

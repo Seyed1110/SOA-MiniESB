@@ -10,10 +10,21 @@ from qos import QoSManager
 
 
 def transform(payload):
-    result = dict(payload)
-    if "participants" in result:
-        result["size"] = result.pop("participants")
-    return result
+    """Adapt calendar counts to the room schema without mutating the input."""
+    def positive_int(value, field):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{field} must be a positive int")
+        return value
+
+    out = dict(payload)
+    if "size" in out:
+        positive_int(out["size"], "size")
+    if "participants" in out:
+        participants = positive_int(out.pop("participants"), "participants")
+        if "size" in out and participants != out["size"]:
+            raise ValueError("conflicting participants and size")
+        out["size"] = participants
+    return out
 
 
 class MiniESB:

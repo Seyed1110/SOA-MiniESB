@@ -3,11 +3,32 @@ import json
 import unittest
 from unittest.mock import patch
 from agents import Planner, Librarian
-from bus import MiniESB
+from bus import MiniESB, transform
 from main import run
 
 
 class DemoTests(unittest.TestCase):
+    def test_rename_duplicates_and_conflicts(self):
+        message = {"event": "sync", "participants": 5, "room": "Lab"}
+        self.assertEqual(transform(message), {"event": "sync", "size": 5, "room": "Lab"})
+        self.assertEqual(message["participants"], 5)
+        self.assertNotIn("size", message)
+        self.assertEqual(transform({"participants": 2, "size": 2}), {"size": 2})
+        original = {"action": "list"}
+        self.assertEqual(transform(original), original)
+        self.assertIsNot(transform(original), original)
+        with self.assertRaises(ValueError):
+            transform({"participants": 2, "size": 3})
+
+    def test_room_message_validation(self):
+        with MiniESB() as bus, patch.object(bus.endpoints["rooms"], "call") as call:
+            for payload in ({"participants": 2, "size": 3}, {"size": 0},
+                            {"participants": True, "size": 1}, {"participants": -1},
+                            {"size": "2"}, {"participants": 2, "size": 2.0}):
+                with self.subTest(payload=payload), self.assertRaises(RuntimeError):
+                    bus.send("librarian", "room.find", slot="10:00", **payload)
+            call.assert_not_called()
+
     def test_negotiation(self):
         data = run("Earliest quiet room")
         self.assertEqual(data["trace"][0]["reply"]["slots"], ["09:00", "10:00", "14:00"])
